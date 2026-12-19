@@ -5,8 +5,8 @@ import { config } from './config.js';
 import { formatToolResult } from './utils.js';
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { ENDPOINT_ID } from "./const.js";
-import { ARK_API_URL } from "./const.js";
+import { DEEPSEEK_MODEL } from "./const.js";
+import { DEEPSEEK_API_URL } from "./const.js";
 
 async function main() {
   console.log(chalk.cyan('================================================'));
@@ -82,14 +82,14 @@ async function main() {
         // });
 
         // 调用大模型API
-        const response = await fetch(ARK_API_URL, {
+        const response = await fetch(DEEPSEEK_API_URL, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
+            "Authorization": `Bearer ${process.env.DEEPSEEK_API_KEY || "your_api_key_here"}`
           },
           body: JSON.stringify({
-            model: ENDPOINT_ID,
+            model: DEEPSEEK_MODEL,
             stream: true,  // 启用流式输出
             messages: [
               { role: "system", content: "你是人工智能助手." },
@@ -194,14 +194,14 @@ async function main() {
                         console.log(chalk.blue(`工具结果: ${formattedResult}`));
 
                         // 发送工具结果给AI
-                        const followUpResponse = await fetch(ARK_API_URL, {
+                        const followUpResponse = await fetch(DEEPSEEK_API_URL, {
                           method: "POST",
                           headers: {
                             "Content-Type": "application/json",
-                            "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
+                            "Authorization": `Bearer ${process.env.DEEPSEEK_API_KEY || "your_api_key_here"}`
                           },
                           body: JSON.stringify({
-                            model: ENDPOINT_ID,
+                            model: DEEPSEEK_MODEL,
                             stream: true,  // 启用流式输出
                             messages: [
                               { role: 'user', content: question },

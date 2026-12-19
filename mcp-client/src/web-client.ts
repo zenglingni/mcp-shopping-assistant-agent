@@ -20,8 +20,8 @@ import { config } from "./config.js";
 
 import { formatToolResult } from './utils.js';
 
-import { ENDPOINT_ID } from "./const.js";
-import { ARK_API_URL } from "./const.js";
+import { DEEPSEEK_MODEL } from "./const.js";
+import { DEEPSEEK_API_URL } from "./const.js";
 
 
 // 获取当前文件的目录路径
@@ -132,14 +132,14 @@ apiRouter.post("/chat", async (req, res) => {
     console.log(`开始调用AI模型: `);
 
     // 调用大模型API (第一次调用)
-    const response = await fetch(ARK_API_URL, {
+    const response = await fetch(DEEPSEEK_API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
+        "Authorization": `Bearer ${process.env.DEEPSEEK_API_KEY || "your_api_key_here"}`
       },
       body: JSON.stringify({
-        model: ENDPOINT_ID,
+        model: DEEPSEEK_MODEL,
         stream: true,
         messages: messages,
         tools: arkTools,
@@ -261,14 +261,14 @@ apiRouter.post("/chat", async (req, res) => {
       }
 
       // 所有工具调用处理完毕，将结果发送给AI进行最终回复
-      const followUpResponse = await fetch(ARK_API_URL, {
+      const followUpResponse = await fetch(DEEPSEEK_API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
+          "Authorization": `Bearer ${process.env.DEEPSEEK_API_KEY || "your_api_key_here"}`
         },
         body: JSON.stringify({
-          model: ENDPOINT_ID,
+          model: DEEPSEEK_MODEL,
           stream: true,
           messages: messages, // messages 包含用户、第一次AI回复、所有工具结果
           max_tokens: 8192
@@ -384,14 +384,14 @@ apiRouter.post("/chat_sse", async (req, res) => {
     sendStreamData({ type: 'thinking_update', content: 'AI正在分析您的问题...' });
 
     // 调用大模型API (第一次调用)
-    const response = await fetch(ARK_API_URL, {
+    const response = await fetch(DEEPSEEK_API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
+        "Authorization": `Bearer ${process.env.DEEPSEEK_API_KEY || "your_api_key_here"}`
       },
       body: JSON.stringify({
-        model: ENDPOINT_ID,
+        model: DEEPSEEK_MODEL,
         stream: true,
         messages: messages,
         tools: arkTools,
@@ -534,14 +534,14 @@ apiRouter.post("/chat_sse", async (req, res) => {
 
       // 所有工具调用处理完毕，将结果发送给AI进行最终回复
       sendStreamData({ type: 'final_response_start', content: '工具使用完成，AI 正在生成最终回复...' });
-      const followUpResponse = await fetch(ARK_API_URL, {
+      const followUpResponse = await fetch(DEEPSEEK_API_URL, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
+          "Authorization": `Bearer ${process.env.DEEPSEEK_API_KEY || "your_api_key_here"}`
         },
         body: JSON.stringify({
-          model: ENDPOINT_ID,
+          model: DEEPSEEK_MODEL,
           stream: true,
           messages: messages,
           max_tokens: 8192

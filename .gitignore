@@ -26,6 +26,10 @@ coverage
 # nyc test coverage
 .nyc_output
 
+# 测试执行产物（覆盖率报告、JSON 结果）
+coverage
+reports/
+
 # Grunt intermediate storage (https://gruntjs.com/creating-plugins#storing-task-files)
 .grunt
 

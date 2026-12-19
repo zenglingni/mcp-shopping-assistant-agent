@@ -1,422 +1,137 @@
 /**
- * Web客户端示例
- * 
- * 该示例展示了如何使用MCP客户端和 Maas API构建一个简单的Web聊天应用。
- * 该应用包括以下功能：
- * 1. 从MCP服务器获取可用工具列表。
- * 2. 发送聊天消息给 Maas API。
- * 3. 处理工具调用并返回最终回复。
- * 4. 直接调用MCP工具。
- * 5. 提供一个简单的Web界面，用于发送聊天消息和查看回复。
- * 6. 支持历史消息和工具调用。
- * 7. 支持工具调用结果的格式化。
+ * Web 客户端启动入口（bootstrap）。
+ *
+ * 只负责"装配与生命周期管理"，业务逻辑全部在可测试模块中：
+ * - connectMcpServer：MCP 连接
+ * - createDeepSeekClient：DeepSeek 流式客户端
+ * - createShoppingAgent：工具调用编排
+ * - createWebServerApp：HTTP 路由
+ *
+ * 说明：本文件属于进程入口，包含 listen / 信号处理等副作用，
+ * 因此被排除在单元测试覆盖率统计之外（其依赖的模块均有完整测试）。
  */
-import express from "express";
-import path from "path";
-import { fileURLToPath } from "url";
-import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { config } from "./config.js";
+import 'dotenv/config';
+import { assertLlmConfig, config } from './config.js';
+import { createLogger } from './logger.js';
+import { createDeepSeekClient } from './llm/deepseek-client.js';
+import { createShoppingAgent } from './agent/shopping-agent.js';
+import { connectMcpServer, type McpConnection } from './mcp/connect.js';
+import { createWebServerApp } from './web-server.js';
+import { toOpenAiTools } from './utils.js';
+import type { OpenAiToolDefinition } from './types.js';
 
-import { ARK_API_URL, ENDPOINT_ID } from "./const.js";
-import { formatToolResult } from "./utils.js";
+const logger = createLogger(config.logLevel);
 
+/** MCP 连接实例（懒加载，连接失败后下次请求会重试） */
+let connection: McpConnection | null = null;
 
-// 获取当前文件的目录路径
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+/** 已注册的工具定义（连接成功后填充） */
+let toolDefinitions: OpenAiToolDefinition[] = [];
 
-const MAX_TOKENS = 16000;
-let mcpClient: McpClient | null = null;
-let arkTools: any[] = [];
+/** 正在进行的连接过程，避免并发重复连接 */
+let connecting: Promise<void> | null = null;
 
-const app = express();
+/**
+ * 确保 MCP 连接可用。
+ *
+ * 采用懒加载 + 单飞（single-flight）模式：
+ * - 多个并发请求只会触发一次连接；
+ * - 连接失败不会缓存失败状态，下一次请求会重新尝试。
+ */
+async function ensureConnected(): Promise<void> {
+  if (connection) return;
+  if (connecting) return connecting;
 
-// 使用中间件
-app.use(express.json());
-
-console.log("正在启动Web客户端...", __dirname);
-
-app.use(express.static(path.join(__dirname, "../public")));
-
-// 初始化MCP客户端
-async function initMcpClient() {
-  if (mcpClient) return;
+  connecting = (async () => {
+    const conn = await connectMcpServer(config.mcp.serverUrl, { logger });
+    const tools = await conn.listTools();
+    connection = conn;
+    toolDefinitions = toOpenAiTools(tools);
+    logger.info(`MCP 工具注册完成，共 ${toolDefinitions.length} 个`);
+  })();
 
   try {
-    console.log("正在连接到MCP服务器...");
-    mcpClient = new McpClient({
-      name: "mcp-client",
-      version: "1.0.0",
-    });
-
-    const transport = new SSEClientTransport(new URL(config.mcp.serverUrl));
-
-    await mcpClient.connect(transport);
-    const { tools } = await mcpClient.listTools();
-
-    console.log("连接到MCP服务器成功");
-    console.log("获取到的工具列表:");
-    console.log(tools);
-
-    // 转换工具格式为 Maas API 所需的 Tool 数组形式
-    arkTools = tools.map((tool: any) => {
-      return {
-        type: "function",
-        function: {
-          name: tool.name,
-          description: tool.description,
-          parameters: tool.inputSchema,
-        }
-      };
-    });
-    console.log("MCP客户端和工具已初始化完成");
-  } catch (error) {
-    console.error("初始化MCP客户端失败:", error);
-    throw error;
+    await connecting;
+  } finally {
+    // 无论成功失败都释放单飞锁，失败后允许重试
+    connecting = null;
   }
 }
 
-// 主页
-app.get("/", (req, res) => {
-  console.log("访问主页:", __dirname);
-  res.sendFile(path.join(__dirname, "../public/index.html"));
-});
+/**
+ * 获取工具列表。
+ *
+ * 未连接时先尝试连接；连接失败抛出异常，由路由转为 503。
+ */
+async function getTools(): Promise<OpenAiToolDefinition[]> {
+  await ensureConnected();
+  return toolDefinitions;
+}
 
-// 创建路由器
-const apiRouter = express.Router();
+/** 调用 MCP 工具 */
+async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
+  await ensureConnected();
+  if (!connection) throw new Error('MCP 客户端未初始化');
+  return connection.callTool(name, args);
+}
 
-// 中间件：确保MCP客户端已初始化
-// @ts-ignore
-apiRouter.use((req, res, next) => {
-  if (!mcpClient) {
-    initMcpClient().catch(console.error);
-  }
-  next();
-});
+async function main(): Promise<void> {
+  // 启动前快速校验配置，缺少 API Key 时给出明确提示而不是等到用户提问
+  assertLlmConfig(config);
 
-// API: 获取可用工具列表
-// @ts-ignore
-apiRouter.get("/tools", async (req, res) => {
+  const llm = createDeepSeekClient({
+    apiKey: config.llm.apiKey,
+    baseUrl: config.llm.baseUrl,
+    model: config.llm.model,
+    maxTokens: config.llm.maxTokens,
+    temperature: config.llm.temperature,
+    timeoutMs: config.llm.timeoutMs,
+    logger,
+  });
+  logger.info(`大模型配置: ${llm.model} @ ${llm.endpoint}`);
+
+  // 启动阶段先尝试连接一次，失败也不阻塞 HTTP 服务启动（后续请求会重试）
   try {
-    res.json({ tools: arkTools });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+    await ensureConnected();
+  } catch (error) {
+    logger.warn('启动阶段连接 MCP 服务失败，将在收到请求时重试', error);
   }
-});
 
-// API: 直接调用工具
-// @ts-ignore
-apiRouter.post("/call-tool", async (req, res) => {
-  try {
-    const { name, args } = req.body;
+  const app = createWebServerApp({
+    getTools,
+    callTool,
+    chat: async ({ message, history, emit }) => {
+      // 每轮对话前刷新工具列表，保证 MCP 服务端新增工具后无需重启客户端
+      const latestTools = await getTools();
+      const runtimeAgent = createShoppingAgent({ llm, callTool, tools: latestTools, logger });
+      const result = await runtimeAgent.chat({ message, history, emit });
+      return { text: result.text };
+    },
+    logger,
+  });
 
-    if (!name) {
-      console.warn("请求中工具名称为空");
-      return res.status(400).json({ error: "工具名称不能为空" });
-    }
+  const server = app.listen(config.web.port, () => {
+    logger.info(`Web 客户端已启动: http://localhost:${config.web.port}`);
+    logger.info(`MCP 服务地址: ${config.mcp.serverUrl}`);
+  });
 
-    if (!mcpClient) {
-      console.error("MCP客户端未初始化");
-      throw new Error("MCP客户端未初始化");
-    }
-
-    const result = await mcpClient.callTool({
-      name,
-      arguments: args || {},
-    });
-    res.json({ result });
-  } catch (error: any) {
-    console.error("工具调用请求处理失败:", error);
-    res.status(500).json({ error: error.message });
-  }
-});
-
-
-// API: 聊天请求
-// @ts-ignore
-apiRouter.post("/chat_sse", async (req, res) => {
-  const localToolResultsForClient: any[] = []; // Store tool results to send to client via stream
-
-  try {
-    console.log("收到聊天请求");
-    const { message, history = [] } = req.body;
-    console.log(`用户消息: ${message}`);
-    console.log(`历史消息数量: ${history.length}`);
-
-    if (!message) {
-      console.warn("请求中消息为空");
-      if (!res.headersSent) {
-        res.status(400).json({ error: "消息不能为空" });
+  /** 优雅关闭：先断开 MCP 连接，再关闭 HTTP 服务 */
+  const shutdown = (signal: string): void => {
+    logger.info(`接收到 ${signal} 信号，准备关闭`);
+    void (async () => {
+      try {
+        await connection?.close();
+      } catch (error) {
+        logger.warn('关闭 MCP 连接失败', error);
       }
-      return;
-    }
+      server.close(() => process.exit(0));
+    })();
+  };
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+}
 
-    // Set headers for streaming
-    res.setHeader('Content-Type', 'application/x-ndjson');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders(); // Send headers immediately
-
-    const sendStreamData = (data: any) => {
-      if (!res.writableEnded) {
-        res.write(JSON.stringify(data) + '\n');
-      }
-    };
-
-    sendStreamData({ type: 'stream_start' });
-
-    const messages: any[] = [...history, { role: "user", content: message }];
-    console.log(`准备发送到AI的消息总数: ${messages.length}`);
-    sendStreamData({ type: 'thinking_update', content: 'AI正在分析您的问题...' });
-
-    // 1.调用大模型API (第一次调用)
-    const response = await fetch(ARK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
-      },
-      body: JSON.stringify({
-        model: ENDPOINT_ID,
-        stream: true,
-        messages: messages,
-        tools: arkTools,
-        max_tokens: MAX_TOKENS,
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error(`API请求失败: ${response.status} ${response.statusText}`);
-    }
-
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-
-    // 处理第一次AI调用的流式响应
-    while (true) {
-      const { done, value } = await reader.read();
-      // 如果done为true，跳出循环
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      const lines = chunk.split('\n').filter(line => line.trim() !== '');
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.substring(6);
-          if (data === '[DONE]') continue; // Changed from break to continue to process all lines in chunk
-
-          try {
-            const json = JSON.parse(data);
-            if (json.choices && json.choices[0].delta) {
-              const delta = json.choices[0].delta;
-
-              // 推理内容
-              if (delta.reasoning_content) {
-                sendStreamData({ type: 'text_delta', content: delta.reasoning_content });
-                process.stdout.write(delta.reasoning_content);
-              }
-
-              // 输出正文
-              if (delta.content) {
-                sendStreamData({ type: 'text_delta', content: delta.content });
-                process.stdout.write(delta.content);
-              }
-
-              // 检查是否有工具调用
-              if (delta.tool_calls) {
-                for (const tc of delta.tool_calls) {
-                  if (tc.function && tc.function.name) {
-                    const toolId = tc.id;
-                    const toolName = tc.function.name;
-                    const toolInputString = tc.function.arguments;
-                    // 检查工具是否已注册
-                    const registeredTool = arkTools.find(t => t.function.name === toolName);
-                    if (!registeredTool) {
-                      console.warn(`工具 ${toolName} 未注册`);
-                      continue;
-                    }
-
-                    // 发送工具调用Stream数据
-                    sendStreamData({
-                      type: 'tool_call_request',
-                      data: {
-                        id: toolId,
-                        name: toolName,
-                        arguments_str: toolInputString // Keep as string for now
-                      }
-                    });
-
-                    sendStreamData({ type: 'thinking_update', content: `AI 准备使用工具${toolName}...` });
-
-                    let toolInput = {};
-                    try {
-                      if (toolInputString && toolInputString.trim() !== "") {
-                        toolInput = JSON.parse(toolInputString);
-                      }
-                    } catch (parseError) {
-                      console.error(`解析工具参数失败 for ${toolName}:`, parseError, `参数: ${toolInputString}`);
-                      const errorResult = {
-                        tool_call_id: toolId,
-                        name: toolName,
-                        args: toolInputString, // Send original args string
-                        error: `参数解析错误: ${parseError.message}`,
-                      };
-
-                      localToolResultsForClient.push(errorResult);
-                      sendStreamData({ type: 'tool_call_result', data: errorResult });
-                      messages.push({ role: "user", content: JSON.stringify({ error: `工具 ${toolName} 参数解析失败` }) });
-
-                      continue;
-                    }
-
-                    console.log(`调用工具: ${toolName}`);
-                    console.log(`参数: ${JSON.stringify(toolInput, null, 2)}`);
-                    sendStreamData({ type: 'thinking_update', content: `正在调用工具: ${toolName}...` });
-
-                    try {
-                      if (!mcpClient) {
-                        throw new Error("MCP客户端未初始化");
-                      }
-
-                      // 调用工具
-                      const toolResult = await mcpClient.callTool({
-                        name: toolName,
-                        arguments: toolInput
-                      });
-
-                      console.log(`工具结果 (${toolName}): ${JSON.stringify(toolResult, null, 2)}`);
-                      const formattedResult = formatToolResult(toolResult);
-                      const successResult = {
-                        tool_call_id: toolId,
-                        name: toolName,
-                        args: toolInput, // Send parsed args
-                        result: formattedResult,
-                      };
-
-                      localToolResultsForClient.push(successResult);
-                      sendStreamData({ type: 'tool_call_result', data: successResult });
-                      messages.push({ role: "user", content: formattedResult });
-
-                    } catch (error: any) {
-                      console.error(`工具调用失败: ${toolName}`, error);
-                      const failureResult = {
-                        tool_call_id: toolId,
-                        name: toolName,
-                        args: toolInput,
-                        error: error.message,
-                      };
-
-                      localToolResultsForClient.push(failureResult);
-                      sendStreamData({ type: 'tool_call_result', data: failureResult });
-                      messages.push({ role: "user", content: JSON.stringify({ error: `工具 ${toolName} 调用失败: ${error.message}` }) });
-                    }
-                  }
-                }
-              }
-            }
-          } catch (e) {
-            console.error('解析流式响应出错(第一次调用):', e, '原始数据:', data);
-          }
-        }
-      }
-    }
-
-    // 2.调用大模型API (第二次调用)
-    sendStreamData({ type: 'final_response_start', content: '工具使用完成，AI 正在生成最终回复...' });
-    // 所有工具调用处理完毕，将结果发送给AI进行最终回复
-    const followUpResponse = await fetch(ARK_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.ARK_API_KEY || "your_api_key_here"}`
-      },
-      body: JSON.stringify({
-        model: ENDPOINT_ID,
-        stream: true,
-        messages: messages,
-        tools: arkTools,
-        max_tokens: MAX_TOKENS,
-      })
-    });
-
-    if (!followUpResponse.ok) {
-      console.warn(`API后续请求失败: ${followUpResponse.status} ${followUpResponse.statusText}`);
-      return;
-    }
-
-    const followUpReader = followUpResponse.body!.getReader();
-    const followUpDecoder = new TextDecoder();
-
-    while (true) {
-      // 处理后续AI调用的流式响应
-      const { done, value } = await followUpReader.read();
-      // 如果done为true，跳出循环
-      if (done) break;
-
-      const chunk = followUpDecoder.decode(value, { stream: true });
-      const lines = chunk.split('\n').filter(line => line.trim() !== '');
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const data = line.substring(6);
-          if (data === '[DONE]') continue;
-          try {
-            const json = JSON.parse(data);
-            if (json.choices && json.choices[0].delta) {
-              const delta = json.choices[0].delta;
-              if (delta.reasoning_content) {
-                sendStreamData({ type: 'text_delta', content: delta.reasoning_content });
-                process.stdout.write(delta.reasoning_content);
-              }
-              if (delta.content) {
-                sendStreamData({ type: 'text_delta', content: delta.content });
-                process.stdout.write(delta.content);
-              }
-            }
-          } catch (e) {
-            console.error('解析流式响应出错 (后续调用):', e, '原始数据:', data);
-          }
-        }
-      }
-    }
-
-    // 发送最终响应
-    sendStreamData({ type: 'stream_end' });
-
-    // 确保响应已发送
-    if (!res.writableEnded) {
-      res.end();
-    }
-
-  } catch (error: any) {
-
-    console.error("聊天请求处理失败:", error);
-    const errorData = { type: 'error', message: error.message };
-    if (!res.headersSent) {
-      // If headers not sent, we can still send a proper JSON error
-      res.status(500).json({ error: error.message });
-    } else if (!res.writableEnded) {
-      // If headers sent, try to write error to stream and end
-      res.write(JSON.stringify(errorData) + '\n');
-      res.write(JSON.stringify({ type: 'stream_end' }) + '\n');
-      res.end();
-    }
-  }
-});
-
-
-// 注册API路由
-app.use("/api", apiRouter);
-
-// 启动服务器
-const PORT = process.env.PORT || 3000;
-
-app.listen(PORT, () => {
-  console.log(`Web客户端服务器已启动，地址: http://localhost:${PORT}`);
-
-  // 预初始化MCP客户端
-  initMcpClient().catch(console.error);
-
+main().catch((error: unknown) => {
+  logger.error('Web 客户端启动失败', error);
+  process.exit(1);
 });

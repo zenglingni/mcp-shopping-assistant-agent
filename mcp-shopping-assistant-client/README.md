@@ -1,125 +1,62 @@
-# MCP 客户端示例
+# mcp-shopping-assistant-client
 
-这是一个使用 TypeScript 实现的 Claude MCP 客户端示例，用于连接 MCP SSE 服务器并与 AI 助手交互。
+智能商城 MCP 客户端：接入 **DeepSeek `deepseek-chat`**，通过 MCP 工具完成商品查询、库存查询、订单查询与下单。
 
-## 功能特点
+完整说明（安装、配置、测试、质量门禁）见仓库根目录 [README](../README.md)。
 
-- 使用 MCP SSE 传输连接到 MCP 服务器
-- 获取和调用服务器提供的工具
-- 与大型语言模型(LLM)进行交互
-- 提供命令行和 Web 服务器两种实现方式
-- Web 界面支持折叠式工具调用显示和美化结果输出
+## 模块职责
 
-## 项目结构
+| 文件 | 职责 |
+| --- | --- |
+| `src/config.ts` | 读取 `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL`，解析并校验配置 |
+| `src/llm/deepseek-client.ts` | DeepSeek 流式客户端：SSE 缓冲解析、工具调用分片按 index 合并、超时/取消处理 |
+| `src/agent/shopping-agent.ts` | Agent 编排：多轮"模型 → 工具 → 模型"，按 OpenAI 协议回填 `role:"tool"` 结果 |
+| `src/mcp/connect.ts` | MCP SSE 连接封装（listTools / callTool / close） |
+| `src/web-server.ts` | Web API（可依赖注入，便于测试）：`/api/tools`、`/api/call-tool`、`/api/chat`、`/api/chat_sse` |
+| `src/web-client.ts` | Web 进程入口（连接 MCP、装配 Agent、监听端口） |
+| `src/cli-client.ts` | CLI 交互入口 |
 
-```
-mcp-client/
-├── src/
-│   ├── types.ts          # 类型定义
-│   ├── config.ts         # 配置文件
-│   ├── utils.ts          # 工具函数
-│   ├── cli-client.ts     # 命令行客户端
-│   └── web-client.ts     # Web 服务器客户端
-├── public/
-│   ├── index.html        # Web界面HTML
-│   ├── styles.css        # 样式表
-│   └── script.js         # 前端JavaScript
-├── package.json
-└── tsconfig.json
-```
-
-## 安装与运行
-
-1. 安装依赖
-
-```bash
-npm install
-```
-
-2. 创建环境配置文件
+## 配置
 
 ```bash
 cp .env.example .env
 ```
 
-3. 配置你的 API 密钥和 MCP 服务器地址
-
-在 `.env` 文件中配置如下：
-
-```
+```dotenv
 MCP_SERVER_URL=http://localhost:8083/sse
-
-# 可选配置，按优先级使用
-OPENAI_API_KEY=sk-your-key-here
-OPENAI_API_URL=https://api.openai.com/v1
-
-GROQ_API_KEY=gsk-your-key-here
-GROQ_API_URL=https://api.groq.com/openai/v1
-
-ANTHROPIC_API_KEY=sk-ant-your-key-here
-ANTHROPIC_API_URL=https://api.anthropic.com/v1
-
-# 默认模型
-DEFAULT_MODEL=claude-3-5-sonnet-20240620
+DEEPSEEK_API_KEY=sk-xxxxxxxx
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
+PORT=3000
 ```
 
-4. 运行命令行客户端
+## 运行
 
 ```bash
-npm run start
-# 或开发模式（监视文件变化）
-npm run dev
+npm install
+npm run start-web   # Web 客户端：http://localhost:3000
+npm run start       # CLI 客户端
+npm run build       # 编译到 dist/
 ```
 
-5. 运行 Web 服务器客户端
+> 需先启动服务端：`cd ../mcp-shopping-assistant-server && npm run dev`
+
+## 测试
+
+测试位于仓库根目录，统一使用 Vitest：
 
 ```bash
-npm run start-web
-# 或开发模式（监视文件变化）
-npm run dev-web
+cd ..
+npm run test:unit          # 单元测试（含 DeepSeek 流式解析）
+npm run test:integration   # Web API 集成测试
+npm run test:e2e           # 全链路 E2E（Mock DeepSeek）
 ```
 
-## 使用方法
+## 关键修复
 
-### 命令行客户端
-
-启动命令行客户端后，可以直接在终端输入问题，客户端会处理以下流程：
-
-1. 连接到 MCP 服务器获取可用工具
-2. 将问题发送给 AI 模型
-3. 如果 AI 决定使用工具，客户端会调用对应的 MCP 工具
-4. 将工具结果返回给 AI 获取最终答案
-5. 显示结果给用户
-
-输入 `exit` 可以退出程序。
-
-> 注意：在监听模式下可能会出现"Return key Restarting"问题，此时建议使用 Web 客户端或 `npm run start` 运行。
-
-![](https://picdn.youdianzhishi.com/images/1743580511504.png)
-
-### Web 服务器客户端
-
-Web 服务器提供了以下 API 端点：
-
-- `GET /api/tools` - 获取可用工具列表
-- `POST /api/chat` - 发送聊天消息并获取回复
-- `POST /api/call-tool` - 直接调用 MCP 工具
-
-Web 界面特点：
-
-- 显示所有可用工具及其参数
-- 工具调用过程可视化，包括工具名称、参数和结果
-- 工具调用结果默认折叠，可点击展开查看详情
-- 复杂嵌套 JSON 结果智能格式化，提高可读性
-
-![](https://picdn.youdianzhishi.com/images/1743580945607.png)
-
-## AI 集成
-
-客户端支持多种 AI 模型接口进行交互：
-
-- Anthropic API (Claude 系列模型)
-- OpenAI API
-- Groq API (与 OpenAI 兼容)
-
-AI 模型负责理解用户问题，决定何时调用 MCP 工具，以及综合工具结果提供最终回答。配置文件中可以设置默认使用的模型。
+1. 移除硬编码火山方舟 ARK 端点与模型 ID，改为 DeepSeek 环境变量驱动；
+2. 流式 `tool_calls` 分片按 `index` 合并后再执行，修复工具参数残缺；
+3. 工具结果改为 `role:"tool"` + `tool_call_id` 回填，符合 OpenAI 工具调用协议；
+4. 支持多轮工具调用（如"先查库存再下单"）；
+5. 历史消息仅保留 `user` / `assistant`，阻断 system 角色注入；
+6. 识别 MCP `isError` 结果，避免把业务失败当成功展示。

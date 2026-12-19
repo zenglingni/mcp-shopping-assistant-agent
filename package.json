@@ -1,0 +1,39 @@
+{
+  "name": "mcp-shopping-assistant-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "基于 MCP 与 DeepSeek 的智能商城助手：服务端 + 客户端 + 分层测试体系",
+  "scripts": {
+    "install:all": "npm install --prefix mcp-shopping-assistant-server && npm install --prefix mcp-shopping-assistant-client && npm install",
+    "dev:server": "npm run dev --prefix mcp-shopping-assistant-server",
+    "dev:client": "npm run dev-web --prefix mcp-shopping-assistant-client",
+    "build": "npm run build --prefix mcp-shopping-assistant-server && npm run build --prefix mcp-shopping-assistant-client",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck --prefix mcp-shopping-assistant-server && npm run typecheck --prefix mcp-shopping-assistant-client",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:e2e": "vitest run tests/e2e",
+    "test:security": "vitest run tests/security",
+    "test:performance": "vitest run tests/performance",
+    "test:coverage": "vitest run --coverage",
+    "test:watch": "vitest",
+    "test:ci": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=reports/test-results.json",
+    "quality:gate": "node scripts/quality-gate.mjs",
+    "test:report": "node scripts/generate-test-report.mjs",
+    "smoke:live": "node scripts/live-smoke.mjs",
+    "hooks:install": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.8.0",
+    "@types/node": "^22.10.2",
+    "@types/supertest": "^6.0.3",
+    "@vitest/coverage-v8": "^3.2.4",
+    "supertest": "^7.1.1",
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
