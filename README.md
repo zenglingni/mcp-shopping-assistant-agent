@@ -479,6 +479,7 @@ npm run test:report
 
 - [测试设计文档](docs/test-design.md)
 - [正式测试报告](docs/test-report.md)
+- [真实 DeepSeek 链路验证记录](docs/live-verification.md)
 - [服务端说明](mcp-shopping-assistant-server/README.md)
 - [客户端说明](mcp-shopping-assistant-client/README.md)
 
