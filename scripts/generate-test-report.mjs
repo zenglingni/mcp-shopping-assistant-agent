@@ -177,7 +177,7 @@ ${coverageRows}
 | 编号 | 缺陷 | 根因分类 | 修复方式 | 回归用例 |
 | --- | --- | --- | --- | --- |
 | D-01 | 服务端 \`index.ts\` 引用不存在的 \`./mcp-sse-server\`，构建/启动必然失败 | 工具实现错误 | 改为调用 \`startServer()\` | 构建检查 / 集成测试 |
-| D-02 | 多客户端共享同一个 McpServer，SSE 消息串台 | 架构缺陷 | 每个连接创建独立 McpServer，共享领域服务 | server-http 多客户端并发用例 |
+| D-02 | 多客户端共享同一个 McpServer，消息串台 | 架构缺陷 | 每个会话创建独立 McpServer，共享领域服务 | server-http 多客户端并发用例 |
 | D-03 | 同一商品重复下单可绕过库存校验（超卖） | 业务逻辑缺陷 | 按商品聚合数量后再校验库存 | inventory-service / security 超卖用例 |
 | D-04 | 负数购买会"退款"并增加库存 | 输入校验缺失 | \`int().positive()\` + 业务层校验 | security 负数购买用例 |
 | D-05 | 流式 tool_calls 分片未合并，工具参数残缺 | MCP/LLM 协议错误 | 按 index 累积合并参数 | deepseek-client 分片合并用例 |
@@ -190,6 +190,9 @@ ${coverageRows}
 | D-12 | Web 工具调用无工具名白名单，存在越权风险 | 安全缺陷 | 工具名格式校验 + 注册表校验 | web-api / security 用例 |
 | D-13 | 请求体无大小限制，存在内存攻击风险 | 安全缺陷 | 服务端 1MB / Web 端 256KB 限制 | 413 用例 |
 | D-14 | 缺少统一错误处理与 404 语义 | 工程质量缺陷 | 400/404/413/502/503 分层语义 + 全局错误处理 | 集成/安全用例 |
+| D-15 | 传输协议仍为旧版 SSE（GET /sse + POST /messages），不符合 MCP 最新规范 | 协议实现陈旧 | 迁移至 Streamable HTTP 单端点 /mcp（POST/GET/DELETE + Mcp-Session-Id） | streamable-http-protocol / server-http 用例 |
+| D-16 | 会话无空闲回收、无并发上限，存在资源耗尽风险 | 可靠性缺陷 | 空闲超时回收 + 最大会话数 + DELETE 主动释放 | 协议会话生命周期用例 |
+| D-17 | 客户端传输层缺乏背压、真实取消与重试能力，慢消费者/网络抖动下易丢消息与泄漏连接 | 客户端工程缺陷 | 自研 Streamable HTTP 传输层（SSE 增量解析、有界队列背压、AbortController、指数退避、keep-alive 连接池） | streamable-http-transport（26 条）+ mcp-connect（4 条） |
 
 ## 7. 失败用例明细
 

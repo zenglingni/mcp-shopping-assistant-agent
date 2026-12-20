@@ -135,36 +135,47 @@ describe('MCP 工具集成', () => {
   });
 
   it('协议层应拒绝负数数量（zod 校验）', async () => {
-    await expect(
-      client.callTool({
-        name: 'purchase',
-        arguments: { customerName: '张三', items: [{ productId: 1, quantity: -1 }] },
-      }),
-    ).rejects.toThrow();
+    // SDK 1.32 起，协议层参数校验失败以 isError 结果返回（而非 Promise reject），
+    // 关键断言是"请求被拒绝且库存不受影响"
+    const result = (await client.callTool({
+      name: 'purchase',
+      arguments: { customerName: '张三', items: [{ productId: 1, quantity: -1 }] },
+    })) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid arguments');
+    const inventory = await service.getInventory();
+    expect(inventory.find((item) => item.productId === 1)?.quantity).toBe(10);
   });
 
   it('协议层应拒绝字符串类型的 productId', async () => {
-    await expect(
-      client.callTool({
-        name: 'purchase',
-        arguments: { customerName: '张三', items: [{ productId: '1', quantity: 1 }] },
-      }),
-    ).rejects.toThrow();
+    const result = (await client.callTool({
+      name: 'purchase',
+      arguments: { customerName: '张三', items: [{ productId: '1', quantity: 1 }] },
+    })) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid arguments');
   });
 
   it('协议层应拒绝缺少 customerName 的请求', async () => {
-    await expect(
-      client.callTool({
-        name: 'purchase',
-        arguments: { items: [{ productId: 1, quantity: 1 }] },
-      }),
-    ).rejects.toThrow();
+    const result = (await client.callTool({
+      name: 'purchase',
+      arguments: { items: [{ productId: 1, quantity: 1 }] },
+    })) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid arguments');
   });
 
   it('协议层应拒绝空 items 数组', async () => {
-    await expect(
-      client.callTool({ name: 'purchase', arguments: { customerName: '张三', items: [] } }),
-    ).rejects.toThrow();
+    const result = (await client.callTool({
+      name: 'purchase',
+      arguments: { customerName: '张三', items: [] },
+    })) as { isError?: boolean; content: Array<{ text: string }> };
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Invalid arguments');
   });
 
   it('连续下单应使用递增订单号', async () => {

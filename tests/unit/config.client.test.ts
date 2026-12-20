@@ -73,8 +73,12 @@ describe('客户端配置 - normalizeBaseUrl', () => {
 });
 
 describe('客户端配置 - normalizeServerUrl', () => {
+  it('默认地址应为 Streamable HTTP 端点', () => {
+    expect(DEFAULT_MCP_SERVER_URL).toBe('http://localhost:8083/mcp');
+  });
+
   it('合法 http/https 地址应被保留', () => {
-    expect(normalizeServerUrl('http://localhost:8083/sse')).toBe('http://localhost:8083/sse');
+    expect(normalizeServerUrl('http://localhost:8083/mcp')).toBe('http://localhost:8083/mcp');
   });
 
   it('非法地址应回退默认值', () => {
@@ -117,6 +121,50 @@ describe('客户端配置 - 数值解析', () => {
     expect(config.llm.timeoutMs).toBe(5000);
     expect(config.web.port).toBe(4000);
     expect(config.logLevel).toBe('warn');
+  });
+
+  it('应读取 MCP 传输参数覆盖值', () => {
+    const config = loadConfig({
+      MCP_SERVER_URL: 'http://localhost:9000/mcp',
+      MCP_REQUEST_TIMEOUT_MS: '30000',
+      MCP_CONNECT_TIMEOUT_MS: '3000',
+      MCP_MAX_RETRIES: '5',
+      MCP_RETRY_BASE_DELAY_MS: '200',
+      MCP_MAX_EVENT_BYTES: '2048',
+      MCP_HIGH_WATER_MARK: '16',
+      MCP_KEEP_ALIVE_MAX_SOCKETS: '4',
+    });
+
+    expect(config.mcp).toMatchObject({
+      serverUrl: 'http://localhost:9000/mcp',
+      requestTimeoutMs: 30_000,
+      connectTimeoutMs: 3_000,
+      maxRetries: 5,
+      retryBaseDelayMs: 200,
+      maxEventBytes: 2048,
+      highWaterMark: 16,
+      keepAliveMaxSockets: 4,
+    });
+  });
+
+  it('非法 MCP 传输参数应回退到安全默认值', () => {
+    const config = loadConfig({
+      MCP_REQUEST_TIMEOUT_MS: '-1',
+      MCP_CONNECT_TIMEOUT_MS: 'abc',
+      MCP_MAX_RETRIES: '99',
+      MCP_RETRY_BASE_DELAY_MS: '0',
+      MCP_MAX_EVENT_BYTES: '10',
+      MCP_HIGH_WATER_MARK: '0',
+      MCP_KEEP_ALIVE_MAX_SOCKETS: '999',
+    });
+
+    expect(config.mcp.requestTimeoutMs).toBe(60_000);
+    expect(config.mcp.connectTimeoutMs).toBe(10_000);
+    expect(config.mcp.maxRetries).toBe(2);
+    expect(config.mcp.retryBaseDelayMs).toBe(500);
+    expect(config.mcp.maxEventBytes).toBe(4 * 1024 * 1024);
+    expect(config.mcp.highWaterMark).toBe(256);
+    expect(config.mcp.keepAliveMaxSockets).toBe(8);
   });
 });
 

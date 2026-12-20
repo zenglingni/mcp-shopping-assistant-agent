@@ -7,7 +7,7 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 执行时间 | 2026/12/20 09:26:53 |
+| 执行时间 | 2026/12/20 23:34:23 |
 | Node.js | v22.23.2 |
 | 操作系统 | Darwin 25.6.0 (arm64) |
 | 测试框架 | Vitest（V8 覆盖率） |
@@ -18,48 +18,50 @@
 
 | 指标 | 数值 |
 | --- | --- |
-| 用例总数 | 212 |
-| 通过 | 212 |
+| 用例总数 | 278 |
+| 通过 | 278 |
 | 失败 | 0 |
 | 成功率 | 100.00% |
-| 最慢用例 | 端到端：智能商城完整流程 E2E-01 用户下单：模型决定调用 purchase，订单落库且库存扣减（243ms） |
+| 最慢用例 | StreamableHttpTransport - 取消与超时 请求超时应抛出 StreamableHttpTimeoutError（1084ms） |
 
 ## 3. 分层测试结果
 
 | 测试层 | 文件数 | 用例数 | 通过 | 失败 | 耗时 |
 | --- | --- | --- | --- | --- | --- |
-| 单元测试 | 7 | 140 | 140 | 0 | 63ms |
-| 集成测试 | 3 | 45 | 45 | 0 | 177ms |
-| 端到端测试 | 1 | 5 | 5 | 0 | 776ms |
+| 单元测试 | 9 | 189 | 189 | 0 | 1359ms |
+| 集成测试 | 4 | 62 | 62 | 0 | 195ms |
+| 端到端测试 | 1 | 5 | 5 | 0 | 772ms |
 | 安全测试 | 1 | 15 | 15 | 0 | 41ms |
-| 性能测试 | 1 | 7 | 7 | 0 | 180ms |
+| 性能测试 | 1 | 7 | 7 | 0 | 187ms |
 
 ## 4. 覆盖率数据
 
 | 文件 | 语句 | 分支 | 函数 | 行 |
 | --- | --- | --- | --- | --- |
-| **合计** | **95.5%** | **89.63%** | **92.68%** | **95.5%** |
-| mcp-shopping-assistant-client/src/config.ts | 100% | 100% | 100% | 100% |
+| **合计** | **93.28%** | **86.38%** | **93.25%** | **93.28%** |
+| mcp-shopping-assistant-client/src/config.ts | 89.91% | 100% | 85.71% | 89.91% |
 | mcp-shopping-assistant-client/src/logger.ts | 100% | 100% | 100% | 100% |
 | mcp-shopping-assistant-client/src/utils.ts | 96.55% | 92.15% | 100% | 96.55% |
 | mcp-shopping-assistant-client/src/web-server.ts | 94.97% | 80.3% | 100% | 94.97% |
 | mcp-shopping-assistant-client/src/agent/shopping-agent.ts | 100% | 88.33% | 87.5% | 100% |
 | mcp-shopping-assistant-client/src/llm/deepseek-client.ts | 98.81% | 91.56% | 100% | 98.81% |
-| mcp-shopping-assistant-client/src/mcp/connect.ts | 87.17% | 55.55% | 100% | 87.17% |
-| mcp-shopping-assistant-server/src/app.ts | 81% | 62.5% | 87.5% | 81% |
+| mcp-shopping-assistant-client/src/mcp/connect.ts | 100% | 86.95% | 100% | 100% |
+| mcp-shopping-assistant-client/src/mcp/streamable-http-transport.ts | 87.73% | 76.87% | 92.85% | 87.73% |
+| mcp-shopping-assistant-server/src/app.ts | 88.81% | 66.66% | 88.88% | 88.81% |
 | mcp-shopping-assistant-server/src/config.ts | 100% | 100% | 100% | 100% |
 | mcp-shopping-assistant-server/src/logger.ts | 100% | 100% | 100% | 100% |
-| mcp-shopping-assistant-server/src/mcp-server-tools.ts | 100% | 90.9% | 100% | 100% |
+| mcp-shopping-assistant-server/src/mcp-server-tools.ts | 100% | 91.66% | 100% | 100% |
+| mcp-shopping-assistant-server/src/mcp/session-manager.ts | 94.11% | 91.66% | 100% | 94.11% |
 | mcp-shopping-assistant-server/src/services/inventory-service.ts | 99.37% | 100% | 69.23% | 99.37% |
 
 ## 5. 质量门禁判定
 
 | 门禁项 | 阈值 | 实际 | 结论 |
 | --- | --- | --- | --- |
-| 行覆盖率 | ≥ 90% | 95.5% | 通过 |
-| 分支覆盖率 | ≥ 85% | 89.63% | 通过 |
-| 函数覆盖率 | ≥ 85% | 92.68% | 通过 |
-| 语句覆盖率 | ≥ 90% | 95.5% | 通过 |
+| 行覆盖率 | ≥ 90% | 93.28% | 通过 |
+| 分支覆盖率 | ≥ 85% | 86.38% | 通过 |
+| 函数覆盖率 | ≥ 85% | 93.25% | 通过 |
+| 语句覆盖率 | ≥ 90% | 93.28% | 通过 |
 | 用例失败数 | = 0 | 0 | 通过 |
 
 **最终结论：✅ 质量门禁通过，允许合并**
@@ -69,7 +71,7 @@
 | 编号 | 缺陷 | 根因分类 | 修复方式 | 回归用例 |
 | --- | --- | --- | --- | --- |
 | D-01 | 服务端 `index.ts` 引用不存在的 `./mcp-sse-server`，构建/启动必然失败 | 工具实现错误 | 改为调用 `startServer()` | 构建检查 / 集成测试 |
-| D-02 | 多客户端共享同一个 McpServer，SSE 消息串台 | 架构缺陷 | 每个连接创建独立 McpServer，共享领域服务 | server-http 多客户端并发用例 |
+| D-02 | 多客户端共享同一个 McpServer，消息串台 | 架构缺陷 | 每个会话创建独立 McpServer，共享领域服务 | server-http 多客户端并发用例 |
 | D-03 | 同一商品重复下单可绕过库存校验（超卖） | 业务逻辑缺陷 | 按商品聚合数量后再校验库存 | inventory-service / security 超卖用例 |
 | D-04 | 负数购买会"退款"并增加库存 | 输入校验缺失 | `int().positive()` + 业务层校验 | security 负数购买用例 |
 | D-05 | 流式 tool_calls 分片未合并，工具参数残缺 | MCP/LLM 协议错误 | 按 index 累积合并参数 | deepseek-client 分片合并用例 |
@@ -82,6 +84,9 @@
 | D-12 | Web 工具调用无工具名白名单，存在越权风险 | 安全缺陷 | 工具名格式校验 + 注册表校验 | web-api / security 用例 |
 | D-13 | 请求体无大小限制，存在内存攻击风险 | 安全缺陷 | 服务端 1MB / Web 端 256KB 限制 | 413 用例 |
 | D-14 | 缺少统一错误处理与 404 语义 | 工程质量缺陷 | 400/404/413/502/503 分层语义 + 全局错误处理 | 集成/安全用例 |
+| D-15 | 传输协议仍为旧版 SSE（GET /sse + POST /messages），不符合 MCP 最新规范 | 协议实现陈旧 | 迁移至 Streamable HTTP 单端点 /mcp（POST/GET/DELETE + Mcp-Session-Id） | streamable-http-protocol / server-http 用例 |
+| D-16 | 会话无空闲回收、无并发上限，存在资源耗尽风险 | 可靠性缺陷 | 空闲超时回收 + 最大会话数 + DELETE 主动释放 | 协议会话生命周期用例 |
+| D-17 | 客户端传输层缺乏背压、真实取消与重试能力，慢消费者/网络抖动下易丢消息与泄漏连接 | 客户端工程缺陷 | 自研 Streamable HTTP 传输层（SSE 增量解析、有界队列背压、AbortController、指数退避、keep-alive 连接池） | streamable-http-transport（26 条）+ mcp-connect（4 条） |
 
 ## 7. 失败用例明细
 

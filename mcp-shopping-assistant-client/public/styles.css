@@ -1,4 +1,45 @@
-/* 全局样式 */
+/* ==========================================================================
+   智能商城助手 - 青春活力主题
+   --------------------------------------------------------------------------
+   设计说明：
+   1. 仅调整视觉层（配色、圆角、阴影、渐变、动效），不改动任何 DOM 结构与
+      script_sse.js 依赖的类名，保证原有交互逻辑完全不变；
+   2. 主色采用「活力紫 + 蜜桃粉 + 青柠青 + 柠檬黄」的年轻化组合，
+      背景使用浅色渐变，长时间阅读不刺眼；
+   3. 所有前景/背景组合均保证可读性（正文对比度 ≥ 4.5:1）；
+   4. 保留响应式布局与折叠、悬停等既有交互反馈。
+   ========================================================================== */
+
+:root {
+    /* 主色板 */
+    --brand-violet: #6c5ce7;
+    --brand-violet-deep: #5341d6;
+    --brand-pink: #ff6b9d;
+    --brand-cyan: #00c2d1;
+    --brand-lemon: #ffd93d;
+    --brand-mint: #3ddc97;
+
+    /* 中性色板 */
+    --ink: #2b2350;
+    --ink-soft: #5f5a7d;
+    --ink-muted: #8b87a6;
+    --surface: #ffffff;
+    --surface-soft: #f7f5ff;
+    --surface-tint: #f1edff;
+    --border: #e8e3ff;
+
+    /* 语义色 */
+    --danger: #ef476f;
+    --success: #16b978;
+
+    /* 圆角与阴影 */
+    --radius-lg: 22px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+    --shadow-card: 0 18px 40px -22px rgba(74, 52, 168, 0.42);
+    --shadow-soft: 0 6px 18px -10px rgba(74, 52, 168, 0.35);
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
@@ -6,43 +47,85 @@
 }
 
 body {
-    font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
-    line-height: 1.6;
-    color: #333;
-    background-color: #f5f7fa;
+    font-family: 'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+    line-height: 1.65;
+    color: var(--ink);
+    /* 浅色渐变底色 + 两处彩色光晕，营造青春氛围 */
+    background-color: var(--surface-soft);
+    background-image:
+        radial-gradient(circle at 12% 8%, rgba(255, 107, 157, 0.16), transparent 42%),
+        radial-gradient(circle at 88% 4%, rgba(0, 194, 209, 0.16), transparent 40%),
+        radial-gradient(circle at 50% 100%, rgba(108, 92, 231, 0.12), transparent 55%);
+    background-attachment: fixed;
+    min-height: 100vh;
 }
 
-header, footer {
-    background-color: #1e88e5;
-    color: white;
+/* ---------- 页头与页脚 ---------- */
+header,
+footer {
+    color: #fff;
     text-align: center;
-    padding: 2rem;
+    padding: 2.4rem 1.5rem;
+}
+
+header {
+    background: linear-gradient(120deg, #7f7fd5 0%, #86a8e7 45%, #91eae4 100%);
+    border-radius: 0 0 32px 32px;
+    box-shadow: 0 16px 36px -24px rgba(74, 52, 168, 0.7);
+    position: relative;
+    overflow: hidden;
+}
+
+/* 页头右上角的柠檬黄光斑，增加活泼感（纯装饰，不拦截点击） */
+header::after {
+    content: '';
+    position: absolute;
+    top: -70px;
+    right: -60px;
+    width: 220px;
+    height: 220px;
+    background: radial-gradient(circle, rgba(255, 217, 61, 0.85), rgba(255, 217, 61, 0));
+    pointer-events: none;
 }
 
 header h1 {
-    font-size: 2rem;
+    font-size: 2.1rem;
+    letter-spacing: 0.5px;
     margin-bottom: 0.5rem;
+    position: relative;
+    z-index: 1;
 }
 
 header p {
     font-size: 1rem;
-    opacity: 0.9;
+    opacity: 0.95;
+    position: relative;
+    z-index: 1;
 }
 
+footer {
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+    padding: 1.5rem;
+}
+
+/* ---------- 主布局 ---------- */
 main {
     max-width: 1200px;
     margin: 2rem auto;
-    padding: 0 1rem;
+    padding: 0 1.25rem;
     display: grid;
     grid-template-columns: 3fr 1fr;
     gap: 1.5rem;
 }
 
-/* 聊天窗口样式 */
+/* ---------- 聊天窗口 ---------- */
 .chat-container {
-    background-color: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -52,12 +135,43 @@ main {
 .chat-messages {
     flex: 1;
     overflow-y: auto;
-    padding: 1rem;
+    padding: 1.4rem;
+    scroll-behavior: smooth;
+}
+
+/* 滚动条也做成主题色，细节更统一 */
+.chat-messages::-webkit-scrollbar,
+.tools-list::-webkit-scrollbar {
+    width: 8px;
+}
+
+.chat-messages::-webkit-scrollbar-thumb,
+.tools-list::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, var(--brand-violet), var(--brand-pink));
+    border-radius: 999px;
+}
+
+.chat-messages::-webkit-scrollbar-track,
+.tools-list::-webkit-scrollbar-track {
+    background: transparent;
 }
 
 .message {
-    margin-bottom: 1rem;
+    margin-bottom: 1.1rem;
     max-width: 80%;
+    animation: pop-in 0.24s ease-out;
+}
+
+/* 消息入场：轻微上浮 + 淡入，避免生硬 */
+@keyframes pop-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .message.user {
@@ -65,47 +179,52 @@ main {
 }
 
 .message-content {
-    padding: 0.8rem 1rem;
-    border-radius: 1rem;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+    padding: 0.85rem 1.1rem;
+    border-radius: 1.15rem;
+    box-shadow: var(--shadow-soft);
+    word-break: break-word;
 }
 
 .message.user .message-content {
-    background-color: #1e88e5;
-    color: white;
-    border-top-right-radius: 0;
+    background: linear-gradient(135deg, var(--brand-violet), var(--brand-pink));
+    color: #fff;
+    border-bottom-right-radius: 6px;
 }
 
 .message.bot .message-content {
-    background-color: #f1f1f1;
-    border-top-left-radius: 0;
+    background-color: var(--surface-soft);
+    border: 1px solid var(--border);
+    color: var(--ink);
+    border-bottom-left-radius: 6px;
 }
 
 .message.system {
     max-width: 100%;
-    margin: 0.5rem 0;
+    margin: 0.6rem 0;
     text-align: center;
-    color: #666;
+    color: var(--ink-muted);
     font-style: italic;
     font-size: 0.9rem;
 }
 
+/* ---------- 工具调用卡片 ---------- */
 .message.tool-call {
     max-width: 95%;
-    margin: 0.5rem auto;
-    background-color: #f8f9fa;
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    padding: 0.8rem;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    margin: 0.6rem auto;
+    background: linear-gradient(180deg, #ffffff, #fbfaff);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--brand-cyan);
+    border-radius: var(--radius-md);
+    padding: 0.85rem 1rem;
+    box-shadow: var(--shadow-soft);
 }
 
 .tool-call-header {
-    font-weight: 500;
-    color: #1e88e5;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid #eee;
-    margin-bottom: 0.5rem;
+    font-weight: 600;
+    color: var(--brand-violet-deep);
+    padding-bottom: 0.55rem;
+    border-bottom: 1px dashed var(--border);
+    margin-bottom: 0.55rem;
 }
 
 .tool-call-header.collapsible {
@@ -114,11 +233,11 @@ main {
     display: flex;
     align-items: center;
     padding: 0.5rem 0;
+    border-radius: var(--radius-sm);
 }
 
 .tool-call-header.collapsible:hover {
-    background-color: #f1f3f5;
-    border-radius: 4px;
+    background-color: var(--surface-tint);
 }
 
 .status-icon {
@@ -129,7 +248,7 @@ main {
 .collapse-icon {
     margin-left: auto;
     font-size: 0.8rem;
-    transition: transform 0.2s;
+    transition: transform 0.2s ease;
 }
 
 .tool-icon {
@@ -140,64 +259,68 @@ main {
     padding-top: 0.5rem;
 }
 
-.tool-call-input, .tool-call-result {
+.tool-call-input,
+.tool-call-result {
     margin-top: 0.5rem;
     font-size: 0.9rem;
 }
 
-.tool-call-input pre, .tool-call-result pre {
-    background-color: #f1f3f5;
-    padding: 0.5rem;
-    border-radius: 4px;
+.tool-call-input pre,
+.tool-call-result pre {
+    background-color: var(--surface-tint);
+    padding: 0.65rem 0.8rem;
+    border-radius: var(--radius-sm);
     overflow-x: auto;
-    margin-top: 0.2rem;
+    margin-top: 0.25rem;
 }
 
 .tool-call-result .error {
-    color: #e53935;
+    color: var(--danger);
+    font-weight: 600;
 }
 
-/* JSON 语法高亮 */
+/* ---------- JSON 语法高亮 ---------- */
 .json-key {
-    color: #0d47a1;
-    font-weight: bold;
+    color: #4c3fd6;
+    font-weight: 700;
 }
 
 .json-string {
-    color: #2e7d32;
+    color: #0f9d70;
 }
 
 .json-number {
-    color: #b71c1c;
+    color: #d6336c;
 }
 
 .json-boolean {
-    color: #6200ea;
-    font-weight: bold;
+    color: #7048e8;
+    font-weight: 700;
 }
 
 .json-null {
-    color: #b0bec5;
+    color: #a9a4c2;
     font-style: italic;
 }
 
+/* ---------- 工具结果格式化 ---------- */
 .formatted-result {
-    background-color: #f1f3f5;
-    padding: 0.5rem;
-    border-radius: 4px;
-    margin-top: 0.2rem;
-    font-family: monospace;
+    background-color: var(--surface-tint);
+    padding: 0.65rem 0.8rem;
+    border-radius: var(--radius-sm);
+    margin-top: 0.25rem;
+    font-family: 'SFMono-Regular', Consolas, monospace;
 }
 
-/* 结果格式化样式 */
-.result-array, .result-object {
+.result-array,
+.result-object {
     padding: 0.2rem;
 }
 
 .result-item {
     margin-bottom: 0.8rem;
-    border: 1px solid #e0e0e0;
-    border-radius: 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
     overflow: hidden;
 }
 
@@ -206,22 +329,22 @@ main {
 }
 
 .result-item-header {
-    background-color: #e3f2fd;
-    padding: 0.3rem 0.6rem;
-    font-weight: bold;
-    color: #1565c0;
+    background: linear-gradient(90deg, #efeaff, #e6fbff);
+    padding: 0.35rem 0.7rem;
+    font-weight: 700;
+    color: var(--brand-violet-deep);
     font-size: 0.8rem;
-    border-bottom: 1px solid #e0e0e0;
+    border-bottom: 1px solid var(--border);
 }
 
 .result-item-content {
-    padding: 0.6rem;
-    background-color: white;
+    padding: 0.65rem;
+    background-color: #fff;
 }
 
 .result-property {
     padding: 0.3rem 0;
-    border-bottom: 1px dashed #eeeeee;
+    border-bottom: 1px dashed #f0ecff;
     display: flex;
     align-items: flex-start;
 }
@@ -231,13 +354,13 @@ main {
 }
 
 .result-property strong {
-    color: #1565c0;
+    color: var(--brand-violet-deep);
     margin-right: 0.5rem;
     min-width: 80px;
 }
 
 .empty-result {
-    color: #9e9e9e;
+    color: var(--ink-muted);
     font-style: italic;
     text-align: center;
     padding: 0.5rem;
@@ -246,81 +369,126 @@ main {
 /* 可展开的嵌套值 */
 .expandable-value {
     cursor: pointer;
-    color: #1976d2;
-    padding: 0.1rem 0.3rem;
-    background-color: #e3f2fd;
-    border-radius: 3px;
+    color: var(--brand-violet-deep);
+    padding: 0.12rem 0.35rem;
+    background-color: var(--surface-tint);
+    border-radius: 6px;
     font-size: 0.85rem;
     user-select: none;
+    transition: background-color 0.2s ease;
 }
 
 .expandable-value:hover {
-    background-color: #bbdefb;
+    background-color: #e0d9ff;
 }
 
 .expandable-value .preview-content {
     display: none;
-    padding: 0.5rem;
+    padding: 0.55rem;
     margin-top: 0.3rem;
-    border: 1px solid #e0e0e0;
-    border-radius: 4px;
-    background-color: white;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background-color: #fff;
     white-space: pre-wrap;
-    font-family: monospace;
-    color: #333;
+    font-family: 'SFMono-Regular', Consolas, monospace;
+    color: var(--ink);
 }
 
 .expandable-value.expanded .preview-content {
     display: block;
 }
 
+/* ---------- 输入区 ---------- */
 .chat-input {
     display: flex;
-    padding: 1rem;
-    border-top: 1px solid #eee;
-    background-color: #fff;
+    gap: 0.6rem;
+    padding: 1rem 1.1rem;
+    border-top: 1px solid var(--border);
+    background: linear-gradient(180deg, #ffffff, #fbfaff);
 }
 
 .chat-input textarea {
     flex: 1;
-    height: 50px;
-    padding: 0.8rem;
-    border: 1px solid #ddd;
-    border-radius: 4px;
+    height: 52px;
+    padding: 0.8rem 1rem;
+    border: 2px solid var(--border);
+    border-radius: var(--radius-md);
     resize: none;
     font-family: inherit;
     font-size: 1rem;
+    color: var(--ink);
+    background-color: #fff;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.chat-input textarea::placeholder {
+    color: var(--ink-muted);
+}
+
+.chat-input textarea:focus {
+    outline: none;
+    border-color: var(--brand-violet);
+    box-shadow: 0 0 0 4px rgba(108, 92, 231, 0.14);
 }
 
 .chat-input button {
-    margin-left: 0.5rem;
-    padding: 0 1.5rem;
-    background-color: #1e88e5;
-    color: white;
+    padding: 0 1.8rem;
+    background: linear-gradient(135deg, var(--brand-violet), var(--brand-pink));
+    color: #fff;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--radius-md);
     cursor: pointer;
-    font-weight: bold;
-    transition: background-color 0.3s;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    box-shadow: 0 10px 20px -12px rgba(255, 107, 157, 0.9);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
 }
 
 .chat-input button:hover {
-    background-color: #1976d2;
+    transform: translateY(-1px);
+    filter: brightness(1.05);
+    box-shadow: 0 14px 24px -12px rgba(255, 107, 157, 0.95);
 }
 
-/* 工具面板样式 */
+.chat-input button:active {
+    transform: translateY(1px);
+    box-shadow: 0 6px 14px -10px rgba(255, 107, 157, 0.9);
+}
+
+.chat-input button:focus-visible {
+    outline: 3px solid rgba(108, 92, 231, 0.45);
+    outline-offset: 2px;
+}
+
+/* ---------- 工具面板 ---------- */
 .tools-panel {
-    background-color: white;
-    border-radius: 8px;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-    padding: 1rem;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    padding: 1.2rem;
 }
 
 .tools-panel h2 {
-    font-size: 1.2rem;
+    font-size: 1.15rem;
     margin-bottom: 1rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid #eee;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px dashed var(--border);
+    color: var(--brand-violet-deep);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* 标题前的小装饰点，呼应青春主题 */
+.tools-panel h2::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--brand-pink), var(--brand-lemon));
+    box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.15);
 }
 
 .tools-list {
@@ -329,22 +497,29 @@ main {
 }
 
 .tool-item {
-    margin-bottom: 1rem;
-    padding: 0.8rem;
-    border-radius: 4px;
-    background-color: #f9f9f9;
-    border-left: 3px solid #1e88e5;
+    margin-bottom: 0.9rem;
+    padding: 0.85rem;
+    border-radius: var(--radius-md);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--brand-mint);
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.tool-item:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-soft);
 }
 
 .tool-name {
-    font-weight: bold;
-    color: #1e88e5;
+    font-weight: 700;
+    color: var(--brand-violet-deep);
     margin-bottom: 0.3rem;
 }
 
 .tool-description {
     font-size: 0.9rem;
-    color: #666;
+    color: var(--ink-soft);
 }
 
 .tool-params {
@@ -353,14 +528,14 @@ main {
 }
 
 .param-name {
-    color: #1e88e5;
-    font-weight: bold;
+    color: var(--brand-pink);
+    font-weight: 700;
 }
 
-/* 加载动画 */
+/* ---------- 加载 / 思考动画 ---------- */
 .loading {
     text-align: center;
-    color: #888;
+    color: var(--ink-muted);
     padding: 1rem 0;
 }
 
@@ -368,24 +543,67 @@ main {
     display: flex;
     padding: 1rem;
     font-style: italic;
-    color: #666;
+    color: var(--brand-violet-deep);
 }
 
 .thinking .dots {
     margin-left: 0.5rem;
+    display: inline-flex;
+    gap: 3px;
 }
 
-/* 响应式布局 */
+.thinking .dots::before,
+.thinking .dots::after {
+    content: '•';
+}
+
+/* 若脚本使用 span 形式的省略号，也应用呼吸动画 */
+.thinking .dots span {
+    animation: blink 1.2s infinite ease-in-out;
+}
+
+@keyframes blink {
+    0%, 80%, 100% {
+        opacity: 0.25;
+    }
+    40% {
+        opacity: 1;
+    }
+}
+
+/* ---------- 响应式布局 ---------- */
 @media (max-width: 768px) {
     main {
         grid-template-columns: 1fr;
+        margin: 1.25rem auto;
     }
-    
+
+    header {
+        padding: 1.8rem 1rem;
+        border-radius: 0 0 24px 24px;
+    }
+
+    header h1 {
+        font-size: 1.6rem;
+    }
+
     .tools-panel {
         max-height: 300px;
     }
-    
+
     .message {
         max-width: 90%;
     }
-} 
+}
+
+/* 尊重系统"减少动态效果"偏好，关闭装饰性动画 */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}

@@ -47,8 +47,13 @@ export function parseLogLevel(raw: unknown, fallback: LogLevel = 'info'): LogLev
 /**
  * 创建日志器。
  *
+ * 级别语义：只有"权重 ≥ 阈值"的日志才会输出，例如 level='warn' 时
+ * debug/info 被丢弃；level='silent' 丢弃全部（测试默认）。
+ * 输出格式统一为 `[ISO时间][LEVEL] message`，便于与服务端日志对齐检索。
+ *
  * @param level 日志级别
- * @param sink 输出目标（测试可注入）
+ * @param sink 输出目标（测试可注入），默认 console
+ * @returns Logger 实例；方法均无返回值、不抛异常
  */
 export function createLogger(
   level: LogLevel = 'info',

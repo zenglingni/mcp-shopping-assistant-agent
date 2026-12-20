@@ -14,6 +14,7 @@
  */
 import 'dotenv/config';
 import { parseLogLevel, type LogLevel } from './logger.js';
+import type { StreamableHttpTransportOptions } from './mcp/streamable-http-transport.js';
 
 /** LLM 配置 */
 export interface LlmConfig {
@@ -34,8 +35,22 @@ export interface LlmConfig {
 /** 应用配置 */
 export interface AppConfig {
   mcp: {
-    /** MCP SSE 服务地址 */
+    /** MCP Streamable HTTP 服务地址 */
     serverUrl: string;
+    /** 单次 MCP 请求超时（毫秒） */
+    requestTimeoutMs: number;
+    /** TCP 建连超时（毫秒） */
+    connectTimeoutMs: number;
+    /** 最大重试次数（initialize / GET 流） */
+    maxRetries: number;
+    /** 重试基础退避（毫秒） */
+    retryBaseDelayMs: number;
+    /** 单个 SSE 事件最大字节数 */
+    maxEventBytes: number;
+    /** 背压队列高水位 */
+    highWaterMark: number;
+    /** keep-alive 连接池最大连接数 */
+    keepAliveMaxSockets: number;
   };
   llm: LlmConfig;
   web: {
@@ -51,8 +66,29 @@ export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
 /** 默认模型 */
 export const DEFAULT_DEEPSEEK_MODEL = 'deepseek-chat';
 
-/** 默认 MCP 服务地址 */
-export const DEFAULT_MCP_SERVER_URL = 'http://localhost:8083/sse';
+/** 默认 MCP 服务地址（Streamable HTTP 单端点） */
+export const DEFAULT_MCP_SERVER_URL = 'http://localhost:8083/mcp';
+
+/** 默认 MCP 请求超时：60 秒（与 SDK 默认值一致） */
+export const DEFAULT_MCP_REQUEST_TIMEOUT_MS = 60_000;
+
+/** 默认 MCP 建连超时：10 秒 */
+export const DEFAULT_MCP_CONNECT_TIMEOUT_MS = 10_000;
+
+/** 默认 MCP 最大重试次数 */
+export const DEFAULT_MCP_MAX_RETRIES = 2;
+
+/** 默认 MCP 重试基础退避：500ms */
+export const DEFAULT_MCP_RETRY_BASE_DELAY_MS = 500;
+
+/** 默认单个 SSE 事件上限：4MB */
+export const DEFAULT_MCP_MAX_EVENT_BYTES = 4 * 1024 * 1024;
+
+/** 默认背压队列高水位 */
+export const DEFAULT_MCP_HIGH_WATER_MARK = 256;
+
+/** 默认连接池最大连接数 */
+export const DEFAULT_MCP_KEEP_ALIVE_MAX_SOCKETS = 8;
 
 /** 默认 Web 端口 */
 export const DEFAULT_WEB_PORT = 3000;
@@ -132,6 +168,44 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   return {
     mcp: {
       serverUrl: normalizeServerUrl(env.MCP_SERVER_URL),
+      // 传输层参数：非法值统一回退，保证脏配置不会阻断启动
+      requestTimeoutMs: parsePositiveInt(
+        env.MCP_REQUEST_TIMEOUT_MS,
+        DEFAULT_MCP_REQUEST_TIMEOUT_MS,
+        1_000,
+        600_000,
+      ),
+      connectTimeoutMs: parsePositiveInt(
+        env.MCP_CONNECT_TIMEOUT_MS,
+        DEFAULT_MCP_CONNECT_TIMEOUT_MS,
+        500,
+        60_000,
+      ),
+      maxRetries: parsePositiveInt(env.MCP_MAX_RETRIES, DEFAULT_MCP_MAX_RETRIES, 0, 10),
+      retryBaseDelayMs: parsePositiveInt(
+        env.MCP_RETRY_BASE_DELAY_MS,
+        DEFAULT_MCP_RETRY_BASE_DELAY_MS,
+        50,
+        10_000,
+      ),
+      maxEventBytes: parsePositiveInt(
+        env.MCP_MAX_EVENT_BYTES,
+        DEFAULT_MCP_MAX_EVENT_BYTES,
+        1024,
+        16 * 1024 * 1024,
+      ),
+      highWaterMark: parsePositiveInt(
+        env.MCP_HIGH_WATER_MARK,
+        DEFAULT_MCP_HIGH_WATER_MARK,
+        1,
+        10_000,
+      ),
+      keepAliveMaxSockets: parsePositiveInt(
+        env.MCP_KEEP_ALIVE_MAX_SOCKETS,
+        DEFAULT_MCP_KEEP_ALIVE_MAX_SOCKETS,
+        1,
+        128,
+      ),
     },
     llm: {
       apiKey: (env.DEEPSEEK_API_KEY ?? '').trim(),
@@ -161,6 +235,27 @@ export function assertLlmConfig(config: AppConfig): void {
       '缺少 DEEPSEEK_API_KEY：请在 .env 中配置 DEEPSEEK_API_KEY=sk-xxx 后再启动客户端',
     );
   }
+}
+
+/**
+ * 把应用配置转换为 MCP 传输层参数。
+ *
+ * 抽成函数避免 Web 客户端与 CLI 客户端重复拼装参数。
+ *
+ * @param appConfig 应用配置
+ */
+export function toMcpTransportOptions(
+  appConfig: AppConfig,
+): Omit<StreamableHttpTransportOptions, 'url' | 'logger'> {
+  return {
+    requestTimeoutMs: appConfig.mcp.requestTimeoutMs,
+    connectTimeoutMs: appConfig.mcp.connectTimeoutMs,
+    maxRetries: appConfig.mcp.maxRetries,
+    retryBaseDelayMs: appConfig.mcp.retryBaseDelayMs,
+    maxEventBytes: appConfig.mcp.maxEventBytes,
+    highWaterMark: appConfig.mcp.highWaterMark,
+    keepAliveMaxSockets: appConfig.mcp.keepAliveMaxSockets,
+  };
 }
 
 /** 默认配置实例 */

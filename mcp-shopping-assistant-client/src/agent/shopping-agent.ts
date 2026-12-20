@@ -3,6 +3,14 @@
  *
  * 职责：把"用户问题 → 大模型 → 工具调用 → 工具结果回填 → 最终回答"的完整闭环封装成可测试单元。
  *
+ * 核心设计：
+ * - 依赖注入：LLM 客户端、工具执行器、工具定义全部由外部传入，本模块不读配置、不建连接，
+ *   因此可以在单测里用桩对象完整覆盖"多轮工具调用 / 工具失败 / 参数非法"等分支；
+ * - 事件驱动：通过 emit 回调向外广播 text_delta、tool_call_request 等事件，
+ *   Web 层负责映射成 NDJSON 流，CLI 层负责打印，本层不感知传输形态；
+ * - 协议正确性优先：严格按 OpenAI Chat Completions 的工具调用协议维护消息链路
+ *   （assistant(tool_calls) 必须紧邻其后的 role:"tool" 结果），否则模型会"忘记"自己调用过什么。
+ *
  * 修复的历史问题（原代码在 cli-client.ts / web-client.ts 中各写了一份）：
  * 1. 【工具结果回填协议错误】原实现把工具结果当作 `role: "user"` 消息塞回模型，
  *    不符合 OpenAI 工具调用协议（应为 role:"tool" + tool_call_id），
@@ -12,6 +20,12 @@
  * 4. 【历史消息未过滤】原实现直接把前端传入的 history 拼进 messages，
  *    攻击者可通过注入 system 角色覆盖系统提示词（提示词注入）。
  *    现只接受 user / assistant 且 content 为字符串的消息，并限制条数与长度。
+ *
+ * 注意事项：
+ * - 本模块是有状态的（工具定义在 create 时快照），但 chat() 之间无共享可变状态，
+ *   同一实例可被并发调用；不过 Web 层每次请求都会重新 create 一个实例以获取最新工具列表；
+ * - 同一轮内的多个工具调用是**顺序执行**（await 逐个），不做并发，
+ *   因为 MCP 会话与下单类工具存在先后依赖与幂等风险。
  */
 import type { AgentEvent, ChatMessage, LlmTurnResult, OpenAiToolDefinition, ToolCall } from '../types.js';
 import type { LlmClient } from '../llm/deepseek-client.js';
@@ -136,10 +150,18 @@ export function sanitizeHistory(history: unknown, maxMessages = 20): SanitizedHi
 }
 
 /**
- * 执行单个工具调用。
+ * 执行单个工具调用，并产出一条可展示、可回填的执行记录。
  *
  * 无论成功失败都会产出一条 ToolExecutionRecord，并把结果回填给模型，
  * 保证模型始终能继续推理，而不是因为一次工具失败就中断整个对话。
+ *
+ * 失败分三类，最终都收敛成 record.error：
+ * 1. 参数不是合法 JSON 对象（本地校验失败，不发起调用）；
+ * 2. MCP 返回 `isError: true`（协议级业务失败，不抛异常）；
+ * 3. 执行器抛异常（网络/服务异常）。
+ *
+ * 副作用：通过 emit 依次广播 tool_call_request 与 tool_call_result 事件
+ *（前端据此先出"正在调用"提示，再出可折叠的结果卡片）。
  *
  * @param toolCall 模型返回的工具调用
  * @param executor 工具执行器
@@ -190,6 +212,7 @@ export async function executeToolCall(
  * 创建商城 Agent。
  *
  * @param options 依赖与策略配置
+ * @returns 具备 chat() 与 listTools() 的 Agent 实例
  */
 export function createShoppingAgent(options: ShoppingAgentOptions): ShoppingAgent {
   const {
@@ -215,8 +238,21 @@ export function createShoppingAgent(options: ShoppingAgentOptions): ShoppingAgen
   return {
     listTools,
 
+    /**
+     * 执行一轮完整对话（可能包含多轮工具调用）。
+     *
+     * @param input.message 用户消息（会 trim，超长/为空直接抛错）
+     * @param input.history 前端传入的历史消息，经 sanitizeHistory 严格清洗后才拼进上下文
+     * @param input.emit    事件回调，缺省为 no-op
+     * @returns 最终文本、本次工具调用记录、实际轮次与完整消息链路
+     * @throws 入参非法，或 LLM 调用失败（后者会先广播 error 事件再抛出）
+     *
+     * 消息链路结构：system → 清洗后的 history → 本轮 user →（每轮追加 assistant/tool 对）。
+     * 这样模型既能看到多轮上下文，又能看到本轮的完整工具调用轨迹。
+     */
     async chat({ message, history, emit }: ChatInput): Promise<AgentResult> {
       // ---------- 1. 入参校验 ----------
+      // 在进入模型调用前 fail fast，避免把非法输入送到计费接口
       if (typeof message !== 'string') throw new Error('消息不能为空');
       const normalizedMessage = message.trim();
       if (normalizedMessage === '') throw new Error('消息不能为空');
@@ -225,9 +261,11 @@ export function createShoppingAgent(options: ShoppingAgentOptions): ShoppingAgen
       }
 
       const safeEmit: (event: AgentEvent) => void = emit ?? (() => {});
+      // 历史消息必须清洗：既防提示词注入，也防超长历史把上下文窗口打爆
       const { messages: safeHistory, dropped } = sanitizeHistory(history, maxHistoryMessages);
       if (dropped > 0) logger.warn(`历史消息已过滤 ${dropped} 条非法或超限内容`);
 
+      // system 放最前且只此一条：清洗规则保证 history 中不会混入 system/tool 角色
       const messages: ChatMessage[] = [
         { role: 'system', content: systemPrompt },
         ...safeHistory,
@@ -237,7 +275,10 @@ export function createShoppingAgent(options: ShoppingAgentOptions): ShoppingAgen
       const toolRecords: ToolExecutionRecord[] = [];
 
       // ---------- 2. 模型 ↔ 工具 循环 ----------
-      // 最多 maxToolRounds 轮模型调用；每轮可并行执行多个工具调用
+      // 每轮：调一次模型 → 若有 tool_calls 则执行并回填 → 再进入下一轮。
+      // 终止条件一：某一轮模型未产生工具调用（此时它的 content 即最终回答）；
+      // 终止条件二：用满 maxToolRounds（防止模型反复调用工具导致死循环与成本失控）。
+      // 说明：同一轮内的多个工具调用按顺序串行执行（await 逐个），不做并发。
       for (let round = 1; round <= maxToolRounds; round += 1) {
         let turn: LlmTurnResult;
         try {
@@ -257,12 +298,17 @@ export function createShoppingAgent(options: ShoppingAgentOptions): ShoppingAgen
           return { text: turn.content, toolCalls: toolRecords, rounds: round, messages };
         }
 
-        // 顺序要求：先回填 assistant(tool_calls)，再逐条回填 tool 结果
+        // 顺序要求：先回填 assistant(tool_calls)，再逐条回填 tool 结果。
+        // 这是协议硬约束：role:"tool" 的消息必须能通过 tool_call_id 追溯到
+        // 紧邻其上、声明了该 tool_calls 的 assistant 消息，顺序错乱会导致接口 400。
+        // 注意 content 可能为空串（模型只输出工具调用时），仍需原样放入。
         messages.push({ role: 'assistant', content: turn.content, tool_calls: turn.toolCalls });
 
         for (const toolCall of turn.toolCalls) {
           const record = await executeToolCall(toolCall, callTool, safeEmit);
           toolRecords.push(record);
+          // 工具结果统一作为字符串回填：成功用格式化 JSON，失败包一层 { error }。
+          // 用固定形状而不是自由文本，便于模型识别"这是错误"并据此调整参数重试。
           messages.push({
             role: 'tool',
             tool_call_id: record.id,

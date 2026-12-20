@@ -12,12 +12,18 @@ import type { McpToolDefinition, OpenAiToolDefinition } from './types.js';
 /** 工具名合法格式：字母开头，仅允许字母/数字/下划线，最长 64 字符 */
 export const TOOL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
-/** 判断是否为普通对象（排除 null 与数组） */
+/** 判断是否为普通对象（排除 null 与数组），常用于校验来自网络的不可信数据 */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** 判断工具名是否合法 */
+/**
+ * 判断工具名是否合法。
+ *
+ * 作为类型守卫使用：`x is string` 让调用方在通过判断后可直接当字符串操作。
+ * 限制格式的原因：工具名会被拼进 JSON Schema 与日志，且部分模型对
+ * 非字母/数字/下划线的名字支持不稳定。
+ */
 export function isValidToolName(name: unknown): name is string {
   return typeof name === 'string' && TOOL_NAME_PATTERN.test(name);
 }
@@ -78,8 +84,11 @@ export function formatToolResult(result: unknown): string {
  * 把 MCP 工具定义转换为 OpenAI / DeepSeek 兼容的工具定义。
  *
  * 过滤规则：工具名不合法或为空的工具直接丢弃，避免把脏数据传给模型。
+ * 字段映射：inputSchema → parameters；缺省 description 补空串、
+ * 缺省 inputSchema 补 `{ type:'object', properties:{} }`——二者缺失都会让部分模型报错。
  *
  * @param tools MCP 客户端返回的工具列表
+ * @returns 新的定义数组（不复用入参对象，调用方可安全修改）
  */
 export function toOpenAiTools(tools: readonly McpToolDefinition[]): OpenAiToolDefinition[] {
   return tools.filter((tool) => isValidToolName(tool?.name)).map((tool) => ({

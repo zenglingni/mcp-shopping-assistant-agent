@@ -5,7 +5,8 @@
  *   浏览器/HTTP → Web 层 → Agent → DeepSeek(流式 SSE) → MCP 工具调用 → 订单落库
  *
  * 使用本地 Mock DeepSeek 替代真实模型，保证测试离线、确定性、零成本，
- * 同时真实经过 HTTP + SSE 传输，覆盖流式解析与工具调用分片合并。
+ * 同时真实经过 HTTP + MCP Streamable HTTP 传输（DeepSeek 侧为 SSE 流），
+ * 覆盖流式解析与工具调用分片合并。
  */
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -48,15 +49,19 @@ describe('端到端：智能商城完整流程', () => {
         port: 0,
         allowedOrigins: '*',
         logLevel: 'silent',
-        heartbeatIntervalMs: 60_000,
+        mcpEndpoint: '/mcp',
+        keepAliveIntervalMs: 60_000,
         maxMessageBytes: 1024 * 1024,
+        sessionIdleTimeoutMs: 60_000,
+        maxSessions: 100,
+        enableJsonResponse: false,
         serverInfo: { name: 'e2e-server', version: '1.0.0' },
       },
       logger: silentLogger,
       service,
     });
     const { port } = started.server.address() as AddressInfo;
-    mcpUrl = `http://127.0.0.1:${port}/sse`;
+    mcpUrl = `http://127.0.0.1:${port}/mcp`;
   });
 
   beforeEach(() => {

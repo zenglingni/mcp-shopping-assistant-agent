@@ -97,7 +97,14 @@ describe('安全 - MCP 协议层', () => {
   });
 
   it('未注册工具调用应被拒绝', async () => {
-    await expect(client.callTool({ name: 'dropDatabase', arguments: {} })).rejects.toThrow();
+    // SDK 1.32 起，未知工具以 isError 结果返回（而不是 Promise reject）
+    const result = (await client.callTool({ name: 'dropDatabase', arguments: {} })) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('not found');
   });
 });
 

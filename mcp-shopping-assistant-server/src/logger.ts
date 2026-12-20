@@ -11,7 +11,13 @@
 /** 日志级别（silent 表示完全静默，常用于测试） */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent';
 
-/** 日志级别优先级，数值越大越"严重" */
+/**
+ * 日志级别优先级，数值越大越"严重"。
+ *
+ * 之所以用数值权重而不是数组下标：阈值判断只需一次数值比较，
+ * 且新增级别时不必关心枚举顺序。silent 取 100 是为了高于所有真实级别，
+ * 使 `LEVEL_WEIGHT[current] < threshold` 恒成立，从而过滤掉全部输出。
+ */
 const LEVEL_WEIGHT: Record<LogLevel, number> = {
   debug: 10,
   info: 20,
@@ -20,7 +26,12 @@ const LEVEL_WEIGHT: Record<LogLevel, number> = {
   silent: 100,
 };
 
-/** 日志器接口 */
+/**
+ * 日志器接口。
+ *
+ * 统一使用 `(message: string, ...args: unknown[])` 形态，与 console 的用法保持兼容，
+ * 这样业务代码里的 logger 可以直接替换成 console 而不需要改调用点。
+ */
 export interface Logger {
   debug(message: string, ...args: unknown[]): void;
   info(message: string, ...args: unknown[]): void;
@@ -62,9 +73,15 @@ export function createLogger(
   level: LogLevel = 'info',
   sink: Pick<Console, 'debug' | 'info' | 'warn' | 'error'> = console,
 ): Logger {
+  // 创建时固化阈值：日志级别是启动期配置，运行期不会变更，避免每次输出都查表
   const threshold = LEVEL_WEIGHT[level];
 
-  /** 按级别输出，未达到阈值时直接返回 */
+  /**
+   * 按级别输出，未达到阈值时直接返回。
+   *
+   * 注意 current 排除了 'silent'：silent 不是可输出的级别，只是阈值使用的高权重值，
+   * 从类型上就禁掉，避免出现 `logger.silent()` 这种无意义的调用。
+   */
   const emit = (
     current: Exclude<LogLevel, 'silent'>,
     method: 'debug' | 'info' | 'warn' | 'error',
@@ -76,6 +93,7 @@ export function createLogger(
     sink[method](`${prefix} ${message}`, ...args);
   };
 
+  // 每个级别分别绑定对应的 console 方法，保证 debug 打到 stdout、error 打到 stderr 等原有行为不变
   return {
     debug: (message, ...args) => emit('debug', 'debug', message, args),
     info: (message, ...args) => emit('info', 'info', message, args),
@@ -84,5 +102,11 @@ export function createLogger(
   };
 }
 
-/** 默认日志器（级别由 config.ts 中的 serverConfig.logLevel 决定） */
+/**
+ * 静默日志器：所有输出都被丢弃。
+ *
+ * 用于测试或需要完全关闭日志的场景（例如注入到被测组件时），
+ * 与"默认日志器"区分开——后者由 app.ts 通过 createLogger(config.logLevel) 生成，
+ * 级别取决于环境变量 LOG_LEVEL。
+ */
 export const silentLogger: Logger = createLogger('silent');
