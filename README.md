@@ -1,3 +1,5 @@
+[![quality-gate](https://github.com/zenglingni/mcp-shopping-assistant-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/zenglingni/mcp-shopping-assistant-agent/actions/workflows/ci.yml)
+
 # 智能商城 MCP 助手（mcp-shopping-assistant-agent）
 
 基于 **MCP（Model Context Protocol）+ DeepSeek** 的智能商城助手示例项目：服务端以 SSE 方式暴露商品、库存、订单与购买工具，客户端通过 DeepSeek 完成"自然语言 → 工具调用 → 数据落库 → 最终回答"的完整闭环，并配套一套可直接运行的**分层测试体系 + 质量门禁 + CI 流水线**。
